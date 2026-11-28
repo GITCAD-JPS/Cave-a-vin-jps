@@ -382,9 +382,19 @@ export function formulaireVin(vinExistant, { onEnregistre, brouillon } = {}) {
   champQuantite.addEventListener('input', () => {
     totalSynchronise = entier(champQuantite.value, 0) === sommeEmplacements();
   });
+  // Le statut suit la quantité, sous les yeux : à zéro le vin est terminé et
+  // quitte la cave, au-dessus il y revient. On peut toujours le reprendre.
+  const champStatut = selection(OPTIONS_STATUT, vin.statut, { name: 'statut' });
+  const suivreLeStatut = () => {
+    champStatut.value = entier(champQuantite.value, 0) === 0 ? 'termine' : 'en-cave';
+  };
+  champQuantite.addEventListener('input', suivreLeStatut);
   for (const { entree } of champsEmplacement) {
     entree.addEventListener('input', () => {
-      if (totalSynchronise) champQuantite.value = String(sommeEmplacements());
+      if (totalSynchronise) {
+        champQuantite.value = String(sommeEmplacements());
+        suivreLeStatut();
+      }
     });
   }
 
@@ -425,7 +435,7 @@ export function formulaireVin(vinExistant, { onEnregistre, brouillon } = {}) {
         champsEmplacement.map((c) => champ(c.libelle, c.entree))),
       el('div', { class: 'grille-trois' }, [
         champ('Quantité totale', champQuantite, 'Se met à jour avec les emplacements'),
-        champ('Statut', selection(OPTIONS_STATUT, vin.statut, { name: 'statut' })),
+        champ('Statut', champStatut),
         champ('Emplacement précis', el('input', {
           type: 'text', name: 'emplacementPrecis', value: vin.emplacementPrecis,
           placeholder: 'Ex. 2ème rangée haute',

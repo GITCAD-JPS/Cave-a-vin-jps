@@ -107,6 +107,7 @@ export function jourIso(date = new Date()) {
 // côté : celle de l'envoi ne dirait que qui a retrouvé le réseau en premier.
 
 export function normaliserVin(brut = {}) {
+  const quantite = entier(brut.quantite, 0);
   const emplacements = {};
   for (const { cle } of EMPLACEMENTS) {
     emplacements[cle] = entier(brut.emplacements?.[cle], 0);
@@ -121,13 +122,17 @@ export function normaliserVin(brut = {}) {
     millesime: nombreOuNull(brut.millesime),
     volume: String(brut.volume ?? '75 cl').trim() || '75 cl',
     degre: nombreOuNull(brut.degre),
-    quantite: entier(brut.quantite, 0),
+    quantite,
     provenance: String(brut.provenance ?? '').trim(),
     source: String(brut.source ?? '').trim(),
     dateReception: String(brut.dateReception ?? '').trim(),
     emplacements,
     emplacementPrecis: String(brut.emplacementPrecis ?? '').trim(),
-    statut: brut.statut === 'termine' ? 'termine' : 'en-cave',
+    // Un vin épuisé est terminé, quoi qu'en dise sa fiche. Seuls « boire » et
+    // « retirer » le faisaient passer à terminé : une quantité ramenée à zéro
+    // dans « Modifier », ou venue telle quelle du classeur, le laissait « en
+    // cave », où il continuait de sortir dans les recherches.
+    statut: brut.statut === 'termine' || quantite === 0 ? 'termine' : 'en-cave',
     note: String(brut.note ?? '').trim(),
     notation: nombreOuNull(brut.notation),
     photo: String(brut.photo ?? '').trim(),
@@ -181,13 +186,13 @@ export function repartition(vin) {
 /**
  * Signale les incohérences d'une fiche, pour les afficher sans rien corriger
  * automatiquement : le classeur d'origine en contient et seul le propriétaire
- * de la cave sait laquelle des deux valeurs est la bonne.
+ * de la cave sait laquelle des deux valeurs est la bonne. Un vin sans
+ * bouteille n'en fait plus partie : il est terminé (voir normaliserVin).
  */
 export function anomalies(vin) {
   const liste = [];
   if (vin.statut === 'en-cave') {
-    if (vin.quantite === 0) liste.push('En cave mais aucune bouteille');
-    else if (vin.bouteillesRangees !== vin.quantite) {
+    if (vin.bouteillesRangees !== vin.quantite) {
       liste.push(vin.bouteillesRangees === 0
         ? 'Emplacement non renseigné'
         : `Emplacements incomplets (${vin.bouteillesRangees} sur ${vin.quantite})`);
