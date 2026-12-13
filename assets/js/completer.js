@@ -21,8 +21,8 @@ const COULEURS = ['rouge', 'blanc', 'rose', 'petillant', 'liquoreux'];
 const EXPLICATIONS = {
   API_KEY_INVALID: 'la clé est refusée, vérifiez qu’elle a été copiée en entier',
   API_KEY_SERVICE_BLOCKED: 'votre clé n’a pas le droit d’utiliser Gemini : ajoutez '
-    + '« Generative Language API » à ses API autorisées',
-  SERVICE_DISABLED: 'l’API Gemini (« Generative Language API ») n’est pas encore activée '
+    + '« Gemini API » à ses API autorisées (dans Identifiants, crayon de la clé)',
+  SERVICE_DISABLED: '« Gemini API » n’est pas encore activée '
     + 'sur votre projet Google',
   API_KEY_HTTP_REFERRER_BLOCKED: 'cette clé n’autorise pas ce site',
   BILLING_DISABLED: 'la facturation n’est pas activée sur votre projet Google',

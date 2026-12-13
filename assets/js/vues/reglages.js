@@ -370,7 +370,7 @@ function reglageLecture(naviguer) {
           'Ouvrez la clé avec le crayon. Sous « Restrictions relatives aux applications » '
           + 'choisissez « Sites web » et ajoutez gitcad-jps.github.io/*, puis sous '
           + '« Restrictions relatives aux API » ne laissez que Cloud Vision API '
-          + 'et Generative Language API. '
+          + 'et Gemini API (ou « Generative Language API »). '
           + 'Sans cela, qui trouve la clé peut s’en servir à vos frais.'),
         etape('Posez une alerte de budget', 'Ouvrir les budgets', `${CONSOLE}/billing/budgets${PROJET}`,
           'Facultatif mais rassurant. Cloud Vision n’a pas de plafond mensuel, ses '
