@@ -232,3 +232,34 @@ export async function testerGemini(cle) {
   if (!texteDe(charge)) throw new Error('Gemini répond, mais sans texte');
   return true;
 }
+
+/** Vrai si le refus vient du compte (crédit, facturation) : inutile d'insister. */
+export const estRefusDuCompte = (erreur) => REFUS_DU_COMPTE.includes(erreur?.message);
+
+/**
+ * Vrai si la note porte déjà ce que « Compléter la fiche » y range : le vin a
+ * été complété, il n'y a pas lieu de payer une nouvelle recherche.
+ */
+export const dejaComplete = (vin) => /Apogée (de|vers)|Profil :|Prix indicatif :/.test(vin?.note || '');
+
+/**
+ * Ce qu'une recherche ajoute à une fiche sans rien y remplacer.
+ *
+ * Seuls les champs vides sont remplis. La couleur n'est jamais touchée, car
+ * une fiche existante en a toujours une. La note reçoit les trouvailles à la
+ * suite de ce qui y est écrit. Rend un objet vide quand il n'y a rien à faire.
+ */
+export function ajoutsSansRemplacer(vin, champs) {
+  const ajouts = {};
+  for (const nom of ['producteur', 'region', 'cepage']) {
+    if (champs[nom] && !String(vin[nom] || '').trim()) ajouts[nom] = champs[nom];
+  }
+  if (champs.degre && (vin.degre === null || vin.degre === undefined || vin.degre === '')) {
+    ajouts.degre = champs.degre;
+  }
+  if (champs.note && !dejaComplete(vin)) {
+    const actuelle = String(vin.note || '').trim();
+    ajouts.note = actuelle ? `${actuelle}\n${champs.note}` : champs.note;
+  }
+  return ajouts;
+}
