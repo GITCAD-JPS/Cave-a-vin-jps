@@ -69,7 +69,9 @@ export function rendre(conteneur, { naviguer }) {
 
     section('Cave partagée', [etatSynchronisation(naviguer), reglageDuCode()]),
 
-    section('Clé Google : étiquettes et fiches', reglageLecture(naviguer)),
+    section('Lecture des étiquettes', reglageLecture(naviguer)),
+
+    section('Compléter la fiche', reglageGemini(naviguer)),
 
     section('Sauvegarde', [
       el('p', {
@@ -289,23 +291,16 @@ function reglageLecture(naviguer) {
       }
       eprouver.disabled = true;
       verdict.textContent = 'Vérification…';
-      // La même clé sert à deux services, activés chacun de leur côté : l'un
-      // peut marcher sans l'autre, et chacun reçoit sa ligne.
-      const [lecture, completion] = await Promise.allSettled([
-        testerLaCle(valeur), testerGemini(valeur),
-      ]);
-      const lu = lecture.status === 'fulfilled' ? lecture.value : '';
-      const ligneLecture = lecture.status === 'rejected'
-        ? `✗ Lecture des étiquettes : ${lecture.reason?.message || 'raison inconnue'}.`
-        : lu.toUpperCase().includes('CHATEAU')
-          ? '✓ Lecture des étiquettes : tout fonctionne.'
-          : `Lecture des étiquettes : le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} ».`;
-      const ligneCompletion = completion.status === 'rejected'
-        ? `✗ Compléter la fiche : ${completion.reason?.message || 'raison inconnue'}.`
-        : '✓ Compléter la fiche : tout fonctionne.';
-      vider(verdict);
-      verdict.append(el('span', { text: ligneLecture }), el('br'), el('span', { text: ligneCompletion }));
-      eprouver.disabled = false;
+      try {
+        const lu = await testerLaCle(valeur);
+        verdict.textContent = lu.toUpperCase().includes('CHATEAU')
+          ? '✓ Tout fonctionne : le mot d’essai a été lu correctement.'
+          : `Le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} ».`;
+      } catch (erreur) {
+        verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
+      } finally {
+        eprouver.disabled = false;
+      }
     },
   });
 
@@ -322,13 +317,6 @@ function reglageLecture(naviguer) {
           + 'cercle lui échappe presque toujours.',
     }),
   ];
-
-  morceaux.push(el('p', {
-    class: 'discret',
-    text: 'La même clé fait marcher « Compléter la fiche » : depuis la fiche d’un vin, '
-      + 'Gemini cherche le vin sur le web et remplit producteur, appellation, cépage, '
-      + 'degré, apogée, accords et prix.',
-  }));
 
   if (!active) {
     morceaux.push(el('p', {
@@ -361,16 +349,12 @@ function reglageLecture(naviguer) {
         etape('Activez le service', 'Ouvrir la page du service', `${CONSOLE}/apis/library/vision.googleapis.com${PROJET}`,
           'Cliquez sur « Activer ». Google demande une carte bancaire sur le projet, '
           + 'même pour la tranche gratuite.'),
-        etape('Activez Gemini', 'Ouvrir la page de Gemini', `${CONSOLE}/apis/library/generativelanguage.googleapis.com${PROJET}`,
-          'Cliquez sur « Activer ». C’est ce qui fait marcher « Compléter la fiche ». '
-          + 'Cinq mille recherches par mois sont gratuites.'),
         etape('Créez la clé', 'Ouvrir les identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
           '« Créer des identifiants », puis « Clé API ». Copiez la clé qui s’affiche.'),
         etape('Restreignez la clé', 'Revenir aux identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
           'Ouvrez la clé avec le crayon. Sous « Restrictions relatives aux applications » '
           + 'choisissez « Sites web » et ajoutez gitcad-jps.github.io/*, puis sous '
-          + '« Restrictions relatives aux API » ne laissez que Cloud Vision API '
-          + 'et Gemini API (ou « Generative Language API »). '
+          + '« Restrictions relatives aux API » ne laissez que Cloud Vision API. '
           + 'Sans cela, qui trouve la clé peut s’en servir à vos frais.'),
         etape('Posez une alerte de budget', 'Ouvrir les budgets', `${CONSOLE}/billing/budgets${PROJET}`,
           'Facultatif mais rassurant. Cloud Vision n’a pas de plafond mensuel, ses '
@@ -388,6 +372,90 @@ function reglageLecture(naviguer) {
     ]),
   );
   return morceaux;
+}
+
+/**
+ * La clé de « Compléter la fiche ».
+ *
+ * Google n'accepte Gemini que sur une clé à part, rattachée à un compte de
+ * service : elle ne peut pas être la clé de la lecture des étiquettes. Google
+ * AI Studio la crée en un clic, déjà rattachée et limitée à Gemini.
+ */
+function reglageGemini(naviguer) {
+  const saisie = el('input', {
+    type: 'password', class: 'code-partage', placeholder: 'Clé Gemini',
+    autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false',
+    'aria-label': 'Clé Gemini',
+    value: store.preferences().cleGemini || '',
+  });
+  const enregistrer = () => {
+    const valeur = saisie.value.trim();
+    store.enregistrerPreferences({ cleGemini: valeur });
+    message(valeur ? 'Compléter la fiche est activé' : 'Clé Gemini retirée');
+    naviguer(null);
+  };
+  const verdict = el('p', { class: 'discret verdict-gemini' });
+  const eprouver = bouton('Vérifier la clé', {
+    classe: 'bouton',
+    onclick: async () => {
+      const valeur = saisie.value.trim() || store.preferences().cleGemini || '';
+      if (!valeur) {
+        verdict.textContent = 'Collez d’abord une clé dans le champ ci-dessus.';
+        return;
+      }
+      eprouver.disabled = true;
+      verdict.textContent = 'Vérification…';
+      try {
+        await testerGemini(valeur);
+        verdict.textContent = '✓ Tout fonctionne.';
+      } catch (erreur) {
+        verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
+      } finally {
+        eprouver.disabled = false;
+      }
+    },
+  });
+  const active = Boolean(store.preferences().cleGemini);
+  return [
+    el('p', {
+      class: 'discret',
+      text: 'Depuis la fiche d’un vin, « Compléter la fiche » demande à Gemini de chercher '
+        + 'le vin sur le web, puis remplit producteur, appellation, cépage, degré, '
+        + 'apogée, accords et prix. Google demande pour cela une clé à part.',
+    }),
+    el('div', { class: 'rangee-boutons' }, [
+      saisie,
+      bouton(active ? 'Remplacer la clé' : 'Activer', {
+        classe: 'bouton bouton-primaire', onclick: enregistrer,
+      }),
+      eprouver,
+      active
+        ? bouton('Retirer la clé', {
+          classe: 'bouton bouton-danger-discret',
+          onclick: () => { saisie.value = ''; enregistrer(); },
+        })
+        : null,
+    ]),
+    verdict,
+    el('details', { class: 'details-techniques' }, [
+      el('summary', { text: 'Comment obtenir la clé' }),
+      el('ol', { class: 'liste-etapes' }, [
+        etape('Créez la clé', 'Ouvrir Google AI Studio', 'https://aistudio.google.com/apikey',
+          'Connectez-vous avec le même compte Google, cliquez sur « Créer une clé API » '
+          + 'et choisissez le projet cave-a-vin. Copiez la clé qui s’affiche.'),
+        etape('Limitez-la à ce site', 'Ouvrir les identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
+          'Ouvrez la nouvelle clé avec le crayon. Sous « Restrictions relatives aux '
+          + 'applications » choisissez « Sites web » et ajoutez gitcad-jps.github.io/*. '
+          + 'Sans cela, qui trouve la clé peut s’en servir à vos frais.'),
+        el('li', { text: 'Collez la clé dans le champ ci-dessus' }),
+      ]),
+      el('p', {
+        class: 'discret',
+        text: 'Cinq mille recherches par mois sont gratuites. La clé reste dans cet '
+          + 'appareil et n’est jamais publiée dans la cave partagée.',
+      }),
+    ]),
+  ];
 }
 
 function reglageDuCode() {

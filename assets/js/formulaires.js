@@ -350,9 +350,9 @@ const LIBELLES_COMPLETION = {
  * qui y est déjà écrit.
  */
 async function completerDepuisLeWeb(formulaire, zone, declencheur, creation) {
-  const cle = store.preferences().cleVision;
+  const cle = store.preferences().cleGemini;
   if (!cle) {
-    message('Ajoutez d’abord votre clé Google dans les réglages', 'erreur');
+    message('Ajoutez d’abord votre clé Gemini dans les réglages, rubrique « Compléter la fiche »', 'erreur');
     return;
   }
   const nom = texteSaisi(formulaire, 'nom');

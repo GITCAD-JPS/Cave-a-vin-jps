@@ -6,8 +6,8 @@
 // reprend. C'est la même source que le résumé affiché par Google en tête de
 // ses résultats, mais rangée champ par champ au lieu d'être recopiée à la main.
 //
-// La clé est celle de la lecture des étiquettes : un seul projet Google, une
-// seule facturation, un seul endroit où la coller.
+// Google n'accepte Gemini que sur une clé à part, rattachée à un compte de
+// service : ce n'est donc pas la clé de la lecture des étiquettes.
 
 const POINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Un modèle stable d'abord, parce que son comportement ne change pas sans
@@ -20,8 +20,8 @@ const COULEURS = ['rouge', 'blanc', 'rose', 'petillant', 'liquoreux'];
 /** Les raisons de refus que l'on sait expliquer en français. */
 const EXPLICATIONS = {
   API_KEY_INVALID: 'la clé est refusée, vérifiez qu’elle a été copiée en entier',
-  API_KEY_SERVICE_BLOCKED: 'votre clé n’a pas le droit d’utiliser Gemini : ajoutez '
-    + '« Gemini API » à ses API autorisées (dans Identifiants, crayon de la clé)',
+  API_KEY_SERVICE_BLOCKED: 'cette clé n’a pas le droit d’utiliser Gemini. Créez-en une '
+    + 'dans Google AI Studio, comme expliqué dans les réglages',
   SERVICE_DISABLED: '« Gemini API » n’est pas encore activée '
     + 'sur votre projet Google',
   API_KEY_HTTP_REFERRER_BLOCKED: 'cette clé n’autorise pas ce site',
@@ -167,7 +167,7 @@ function consigne({ nom, producteur, millesime, region }) {
  * qui est proposé.
  */
 export async function completerFiche(vin, cle) {
-  if (!cle) throw new Error('ajoutez d’abord votre clé Google dans les réglages');
+  if (!cle) throw new Error('ajoutez d’abord votre clé Gemini dans les réglages');
   if (!String(vin?.nom || '').trim()) throw new Error('saisissez d’abord le nom du vin');
   const charge = await interroger(cle, {
     contents: [{ role: 'user', parts: [{ text: consigne(vin) }] }],

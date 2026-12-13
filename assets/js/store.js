@@ -17,15 +17,15 @@ const CLE_PREFERENCES = 'cave-a-vin.preferences.v1';
 export const VERSION_DONNEES = 1;
 // Affichée dans les réglages : sans elle, impossible de savoir à distance si
 // un appareil tourne encore sur une version en cache. À faire suivre sw.js.
-export const VERSION_APP = '60';
+export const VERSION_APP = '61';
 
 const etat = {
   vins: [],
   degustations: [],
-  // `cleVision` reste dans cet appareil et n'est jamais publiée dans la cave
-  // partagée : c'est une clé facturable, pas une donnée de cave.
+  // `cleVision` et `cleGemini` restent dans cet appareil et ne sont jamais
+  // publiées dans la cave partagée : ce sont des clés facturables.
   preferences: {
-    theme: 'auto', affichage: 'grille', lectureAuto: false, cleVision: '',
+    theme: 'auto', affichage: 'grille', lectureAuto: false, cleVision: '', cleGemini: '',
   },
   charge: false,
   majLe: '',
