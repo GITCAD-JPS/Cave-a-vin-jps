@@ -443,16 +443,13 @@ function reglageGemini(naviguer) {
         etape('Créez la clé', 'Ouvrir Google AI Studio', 'https://aistudio.google.com/apikey',
           'Connectez-vous avec le même compte Google, cliquez sur « Créer une clé API » '
           + 'et choisissez le projet cave-a-vin. Copiez la clé qui s’affiche.'),
-        etape('Limitez-la à ce site', 'Ouvrir les identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
-          'Ouvrez la nouvelle clé avec le crayon. Sous « Restrictions relatives aux '
-          + 'applications » choisissez « Sites web » et ajoutez gitcad-jps.github.io/*. '
-          + 'Sans cela, qui trouve la clé peut s’en servir à vos frais.'),
         el('li', { text: 'Collez la clé dans le champ ci-dessus' }),
       ]),
       el('p', {
         class: 'discret',
-        text: 'Cinq mille recherches par mois sont gratuites. La clé reste dans cet '
-          + 'appareil et n’est jamais publiée dans la cave partagée.',
+        text: 'Google ne permet pas de limiter cette clé à un site, mais elle ne sert '
+          + 'qu’à Gemini. Elle reste dans cet appareil et n’est jamais publiée dans la '
+          + 'cave partagée. Cinq mille recherches par mois sont gratuites.',
       }),
     ]),
   ];
