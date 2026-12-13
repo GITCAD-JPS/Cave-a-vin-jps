@@ -253,7 +253,11 @@ const NEGATION = /\ba eviter\b|\btrop\b|\bpas\b|\bjamais\b|\bsans\b|\bmoins\b/;
 function propositionCitant(note, indice) {
   const cible = sansAccent(indice);
   for (const proposition of String(note).split(SEPARATEURS)) {
-    if (sansAccent(proposition).includes(cible)) return proposition.trim();
+    // « Compléter la fiche » range ses trouvailles sous des intitulés
+    // (« Accords : … ») qui n'ont rien à faire dans la citation.
+    if (sansAccent(proposition).includes(cible)) {
+      return proposition.trim().replace(/^(accords|profil|apog[ée]e|prix indicatif)\s*:\s*/i, '');
+    }
   }
   return '';
 }
