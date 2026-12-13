@@ -262,10 +262,62 @@ function etape(titre, libelleLien, adresse, explication) {
   ]);
 }
 
-// Une clé qu'on vient d'enregistrer est éprouvée aussitôt, sans second geste :
-// la page est redessinée après l'enregistrement, et la rubrique concernée
-// relance elle-même la vérification.
-let verifierApres = '';
+// L'état d'une clé se voit sans rien toucher : dès que les réglages s'ouvrent,
+// chaque clé enregistrée est éprouvée et son verdict reste affiché. Le verdict
+// est gardé un moment, pour ne pas rappeler Google à chaque fois que la page
+// se redessine. « Vérifier la clé » refait l'essai à la demande.
+const verdicts = new Map();
+const essais = new Map();
+
+/**
+ * Le verdict d'une clé et son bouton « Vérifier la clé ».
+ *
+ * `eprouverCle(valeur)` rend le texte du succès ou lève avec la raison.
+ */
+function verificateur(type, lireCle, eprouverCle) {
+  const verdict = el('p', { class: `verdict verdict-${type}`, role: 'status' });
+  const montrer = ({ etat, texte }) => {
+    verdict.className = `verdict verdict-${type} ${etat}`;
+    verdict.textContent = texte;
+  };
+  // Un essai déjà en route pour cette clé est attendu plutôt que relancé :
+  // la page se redessine souvent pendant qu'il se fait.
+  const lancer = async (forcer) => {
+    const valeur = lireCle();
+    if (!valeur) {
+      montrer({ etat: 'ko', texte: 'Collez d’abord une clé dans le champ ci-dessus.' });
+      return;
+    }
+    const cle = `${type}:${valeur}`;
+    eprouver.disabled = true;
+    montrer({ etat: 'encours', texte: 'Vérification de la clé en cours…' });
+    if (forcer || !essais.has(cle)) {
+      essais.set(cle, (async () => {
+        try {
+          return { etat: 'ok', texte: `✓ ${await eprouverCle(valeur)}` };
+        } catch (erreur) {
+          return { etat: 'ko', texte: `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.` };
+        }
+      })());
+    }
+    const resultat = await essais.get(cle);
+    essais.delete(cle);
+    verdicts.set(cle, { ...resultat, le: Date.now() });
+    eprouver.disabled = false;
+    montrer(resultat);
+  };
+  const eprouver = bouton('Vérifier la clé', { classe: 'bouton', onclick: () => lancer(true) });
+
+  const enregistree = lireCle();
+  if (enregistree) {
+    // Un succès vaut pour la séance. Un échec est réessayé au retour sur la
+    // page, passé une demi-minute : entre-temps, on a pu tout régler.
+    const connu = verdicts.get(`${type}:${enregistree}`);
+    if (connu && (connu.etat === 'ok' || Date.now() - connu.le < 30000)) montrer(connu);
+    else setTimeout(() => lancer(false), 0);
+  }
+  return { verdict, eprouver };
+}
 
 function reglageLecture(naviguer) {
   const saisie = el('input', {
@@ -279,41 +331,22 @@ function reglageLecture(naviguer) {
     const valeur = saisie.value.trim();
     store.enregistrerPreferences({ cleVision: valeur });
     message(valeur ? 'Clé enregistrée' : 'Lecture améliorée désactivée');
-    verifierApres = valeur ? 'vision' : '';
     naviguer(null);
   };
 
   // Une clé enregistrée n'est pas une clé qui marche. L'éprouver sur place
   // évite de découvrir le problème plus tard, devant une étiquette, sans
   // savoir si c'est la clé ou la photo qui est en cause.
-  const verdict = el('p', { class: 'discret verdict-cle' });
-  const eprouver = bouton('Vérifier la clé', {
-    classe: 'bouton',
-    onclick: async () => {
-      const valeur = saisie.value.trim() || store.preferences().cleVision || '';
-      if (!valeur) {
-        verdict.textContent = 'Collez d’abord une clé dans le champ ci-dessus.';
-        return;
+  const { verdict, eprouver } = verificateur('cle',
+    () => saisie.value.trim() || store.preferences().cleVision || '',
+    async (valeur) => {
+      const lu = await testerLaCle(valeur);
+      if (!lu.toUpperCase().includes('CHATEAU')) {
+        throw new Error(`le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} »`);
       }
-      eprouver.disabled = true;
-      verdict.textContent = 'Vérification…';
-      try {
-        const lu = await testerLaCle(valeur);
-        verdict.textContent = lu.toUpperCase().includes('CHATEAU')
-          ? '✓ Tout fonctionne : le mot d’essai a été lu correctement.'
-          : `Le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} ».`;
-      } catch (erreur) {
-        verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
-      } finally {
-        eprouver.disabled = false;
-      }
-    },
-  });
+      return 'La clé fonctionne : la lecture des étiquettes par Google est prête.';
+    });
 
-  if (verifierApres === 'vision') {
-    verifierApres = '';
-    setTimeout(() => eprouver.click(), 0);
-  }
   const active = Boolean(store.preferences().cleVision);
   const morceaux = [
     el('p', {
@@ -402,34 +435,14 @@ function reglageGemini(naviguer) {
     const valeur = saisie.value.trim();
     store.enregistrerPreferences({ cleGemini: valeur });
     message(valeur ? 'Clé enregistrée' : 'Clé Gemini retirée');
-    verifierApres = valeur ? 'gemini' : '';
     naviguer(null);
   };
-  const verdict = el('p', { class: 'discret verdict-gemini' });
-  const eprouver = bouton('Vérifier la clé', {
-    classe: 'bouton',
-    onclick: async () => {
-      const valeur = saisie.value.trim() || store.preferences().cleGemini || '';
-      if (!valeur) {
-        verdict.textContent = 'Collez d’abord une clé dans le champ ci-dessus.';
-        return;
-      }
-      eprouver.disabled = true;
-      verdict.textContent = 'Vérification…';
-      try {
-        await testerGemini(valeur);
-        verdict.textContent = '✓ Tout fonctionne : « Compléter la fiche » est prêt.';
-      } catch (erreur) {
-        verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
-      } finally {
-        eprouver.disabled = false;
-      }
-    },
-  });
-  if (verifierApres === 'gemini') {
-    verifierApres = '';
-    setTimeout(() => eprouver.click(), 0);
-  }
+  const { verdict, eprouver } = verificateur('gemini',
+    () => saisie.value.trim() || store.preferences().cleGemini || '',
+    async (valeur) => {
+      await testerGemini(valeur);
+      return 'La clé fonctionne : « Compléter la fiche » est prêt.';
+    });
   const active = Boolean(store.preferences().cleGemini);
   return [
     el('p', {

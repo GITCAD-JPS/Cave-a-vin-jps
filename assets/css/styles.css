@@ -18,6 +18,7 @@
   --alerte: #8a5a12;
   --alerte-fond: #fbf0dc;
   --danger: #9b2226;
+  --ok: #2d6a4f;
   --rayon: 14px;
   --rayon-petit: 9px;
   --ombre: 0 1px 2px rgb(36 26 23 / 6%), 0 10px 28px rgb(36 26 23 / 6%);
@@ -49,6 +50,8 @@
     --alerte: #e5b567;
     --alerte-fond: #3a2d14;
     --danger: #ef8a8a;
+  --ok: #8fd19e;
+    --ok: #8fd19e;
     --ombre: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 35%);
     --ombre-forte: 0 12px 40px rgb(0 0 0 / 55%);
     --c-blanc: #d9bd5f;
@@ -1042,7 +1045,14 @@ select {
   color: var(--texte);
 }
 
-.verdict-cle { margin-top: 0.6rem; font-weight: 600; color: var(--texte); }
+.verdict { margin: 0.6rem 0 0; font-weight: 600; font-size: 0.95rem; }
+.verdict:empty { display: none; }
+.verdict.encours { color: var(--texte-doux); }
+.verdict.ok, .verdict.ko {
+  padding: 0.55rem 0.8rem; border-radius: 0.6rem; border: 1px solid currentColor;
+}
+.verdict.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.verdict.ko { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
 
 .conseil-cadrage {
   margin: 0;
