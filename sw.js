@@ -1,7 +1,7 @@
 /* Service worker : la cave reste consultable sans réseau, y compris au sous-sol.
    Changez VERSION à chaque modification des fichiers pour forcer la mise à jour. */
 
-const VERSION = 'cave-a-vin-v58';
+const VERSION = 'cave-a-vin-v59';
 
 const COQUILLE = [
   './',
@@ -22,6 +22,7 @@ const COQUILLE = [
   './assets/js/photos.js',
   './assets/js/store.js',
   './assets/js/vision.js',
+  './assets/js/completer.js',
   './assets/js/nuage.js',
   './assets/js/nuage-configuration.js',
   './assets/js/theme.js',

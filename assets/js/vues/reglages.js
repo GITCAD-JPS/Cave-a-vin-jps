@@ -6,6 +6,7 @@ import * as exporter from '../export.js';
 import * as store from '../store.js';
 import { appliquerTheme } from '../theme.js';
 import { CONFIGURATION } from '../nuage-configuration.js';
+import { testerGemini } from '../completer.js';
 import { testerLaCle } from '../vision.js';
 
 const THEMES = [
@@ -68,7 +69,7 @@ export function rendre(conteneur, { naviguer }) {
 
     section('Cave partagée', [etatSynchronisation(naviguer), reglageDuCode()]),
 
-    section('Lecture des étiquettes', reglageLecture(naviguer)),
+    section('Clé Google : étiquettes et fiches', reglageLecture(naviguer)),
 
     section('Sauvegarde', [
       el('p', {
@@ -288,16 +289,23 @@ function reglageLecture(naviguer) {
       }
       eprouver.disabled = true;
       verdict.textContent = 'Vérification…';
-      try {
-        const lu = await testerLaCle(valeur);
-        verdict.textContent = lu.toUpperCase().includes('CHATEAU')
-          ? '✓ Tout fonctionne : le mot d’essai a été lu correctement.'
-          : `Le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} ».`;
-      } catch (erreur) {
-        verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
-      } finally {
-        eprouver.disabled = false;
-      }
+      // La même clé sert à deux services, activés chacun de leur côté : l'un
+      // peut marcher sans l'autre, et chacun reçoit sa ligne.
+      const [lecture, completion] = await Promise.allSettled([
+        testerLaCle(valeur), testerGemini(valeur),
+      ]);
+      const lu = lecture.status === 'fulfilled' ? lecture.value : '';
+      const ligneLecture = lecture.status === 'rejected'
+        ? `✗ Lecture des étiquettes : ${lecture.reason?.message || 'raison inconnue'}.`
+        : lu.toUpperCase().includes('CHATEAU')
+          ? '✓ Lecture des étiquettes : tout fonctionne.'
+          : `Lecture des étiquettes : le service répond, mais le mot d’essai est rendu « ${lu || 'rien'} ».`;
+      const ligneCompletion = completion.status === 'rejected'
+        ? `✗ Compléter la fiche : ${completion.reason?.message || 'raison inconnue'}.`
+        : '✓ Compléter la fiche : tout fonctionne.';
+      vider(verdict);
+      verdict.append(el('span', { text: ligneLecture }), el('br'), el('span', { text: ligneCompletion }));
+      eprouver.disabled = false;
     },
   });
 
@@ -314,6 +322,13 @@ function reglageLecture(naviguer) {
           + 'cercle lui échappe presque toujours.',
     }),
   ];
+
+  morceaux.push(el('p', {
+    class: 'discret',
+    text: 'La même clé fait marcher « Compléter la fiche » : depuis la fiche d’un vin, '
+      + 'Gemini cherche le vin sur le web et remplit producteur, appellation, cépage, '
+      + 'degré, apogée, accords et prix.',
+  }));
 
   if (!active) {
     morceaux.push(el('p', {
@@ -346,12 +361,16 @@ function reglageLecture(naviguer) {
         etape('Activez le service', 'Ouvrir la page du service', `${CONSOLE}/apis/library/vision.googleapis.com${PROJET}`,
           'Cliquez sur « Activer ». Google demande une carte bancaire sur le projet, '
           + 'même pour la tranche gratuite.'),
+        etape('Activez Gemini', 'Ouvrir la page de Gemini', `${CONSOLE}/apis/library/generativelanguage.googleapis.com${PROJET}`,
+          'Cliquez sur « Activer ». C’est ce qui fait marcher « Compléter la fiche ». '
+          + 'Cinq mille recherches par mois sont gratuites.'),
         etape('Créez la clé', 'Ouvrir les identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
           '« Créer des identifiants », puis « Clé API ». Copiez la clé qui s’affiche.'),
         etape('Restreignez la clé', 'Revenir aux identifiants', `${CONSOLE}/apis/credentials${PROJET}`,
           'Ouvrez la clé avec le crayon. Sous « Restrictions relatives aux applications » '
           + 'choisissez « Sites web » et ajoutez gitcad-jps.github.io/*, puis sous '
-          + '« Restrictions relatives aux API » ne laissez que Cloud Vision API. '
+          + '« Restrictions relatives aux API » ne laissez que Cloud Vision API '
+          + 'et Generative Language API. '
           + 'Sans cela, qui trouve la clé peut s’en servir à vos frais.'),
         etape('Posez une alerte de budget', 'Ouvrir les budgets', `${CONSOLE}/billing/budgets${PROJET}`,
           'Facultatif mais rassurant. Cloud Vision n’a pas de plafond mensuel, ses '

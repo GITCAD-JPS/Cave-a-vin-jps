@@ -1376,3 +1376,8 @@ select {
   font-weight: 600;
   color: inherit;
 }
+
+/* Ce que « Compléter la fiche » a trouvé, sous le nom du vin. */
+.zone-completion:empty { display: none; }
+.zone-completion { display: grid; gap: 0.5rem; margin-top: 0.4rem; }
+.zone-completion .discret a { color: inherit; }

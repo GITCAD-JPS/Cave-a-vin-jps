@@ -8,6 +8,7 @@ import {
   COULEURS, EMPLACEMENTS, VOLUMES, adresseRecherche, aujourdhui, dateTriable, entier, jourIso,
   nombreOuNull,
 } from './model.js';
+import { completerFiche } from './completer.js';
 import { extraireChamps, lireEtiquette } from './etiquette.js';
 import { dialogueMiseAPlat } from './mise-a-plat.js';
 import * as photos from './photos.js';
@@ -333,6 +334,131 @@ function selecteurPhoto(fiche, {
 
 // --- formulaire d'un vin ----------------------------------------------------
 
+// --- compléter la fiche depuis le web ---------------------------------------
+
+const LIBELLES_COMPLETION = {
+  producteur: 'producteur', region: 'appellation', cepage: 'cépage', couleur: 'couleur',
+  degre: 'degré',
+};
+
+/**
+ * Cherche le vin sur le web et range ce qui est trouvé dans la fiche.
+ *
+ * Un champ vide est rempli d'office. Un champ déjà rempli n'est jamais écrasé :
+ * la valeur trouvée est proposée en pastille, qu'un toucher applique. La note
+ * reçoit l'apogée, le profil, les accords et le prix, ajoutés à la suite de ce
+ * qui y est déjà écrit.
+ */
+async function completerDepuisLeWeb(formulaire, zone, declencheur, creation) {
+  const cle = store.preferences().cleVision;
+  if (!cle) {
+    message('Ajoutez d’abord votre clé Google dans les réglages', 'erreur');
+    return;
+  }
+  const nom = texteSaisi(formulaire, 'nom');
+  if (!nom) {
+    message('Saisissez d’abord le nom du vin', 'erreur');
+    formulaire.elements.nom.focus();
+    return;
+  }
+  const libelle = declencheur.textContent;
+  declencheur.disabled = true;
+  declencheur.textContent = 'Recherche en cours…';
+  vider(zone);
+  zone.append(el('p', { class: 'discret', text: 'Gemini cherche ce vin sur le web. Comptez une vingtaine de secondes.' }));
+  let resultat;
+  try {
+    resultat = await completerFiche({
+      nom,
+      producteur: texteSaisi(formulaire, 'producteur'),
+      millesime: texteSaisi(formulaire, 'millesime'),
+      region: texteSaisi(formulaire, 'region'),
+    }, cle);
+  } catch (erreur) {
+    vider(zone);
+    message(`Impossible de compléter la fiche : ${erreur.message}`, 'erreur');
+    return;
+  } finally {
+    declencheur.disabled = false;
+    declencheur.textContent = libelle;
+  }
+  vider(zone);
+  // Le formulaire a pu être fermé pendant la recherche.
+  if (!formulaire.isConnected) return;
+
+  const { champs, sources } = resultat;
+  const remplis = [];
+  const pastilles = [];
+  for (const [nomChamp, libelleChamp] of Object.entries(LIBELLES_COMPLETION)) {
+    const valeur = champs[nomChamp];
+    const champ = formulaire.elements[nomChamp];
+    if (valeur === undefined || !champ) continue;
+    const texte = String(valeur);
+    const actuel = String(champ.value).trim();
+    // La couleur d'une nouvelle fiche n'est qu'une valeur par défaut.
+    if (!actuel || (nomChamp === 'couleur' && creation)) {
+      if (actuel !== texte) {
+        champ.value = texte;
+        remplis.push(libelleChamp);
+      }
+      continue;
+    }
+    if (actuel.toLowerCase() === texte.toLowerCase()) continue;
+    const affiche = nomChamp === 'couleur'
+      ? (COULEURS.find((c) => c.cle === texte)?.libelle || texte)
+      : nomChamp === 'degre' ? `${texte.replace('.', ',')} %` : texte;
+    pastilles.push(el('button', {
+      type: 'button',
+      class: 'etiquette etiquette-cliquable',
+      text: `${libelleChamp} ${affiche}`,
+      onclick: (evenement) => {
+        champ.value = texte;
+        evenement.currentTarget.remove();
+      },
+    }));
+  }
+
+  if (champs.note) {
+    const note = formulaire.elements.note;
+    const actuelle = String(note.value).trim();
+    if (!actuelle) {
+      note.value = champs.note;
+      remplis.push('note');
+    } else if (!actuelle.includes(champs.note)) {
+      pastilles.push(el('button', {
+        type: 'button',
+        class: 'etiquette etiquette-cliquable',
+        text: 'ajouter à la note : apogée, accords, prix',
+        onclick: (evenement) => {
+          note.value = `${String(note.value).trim()}\n${champs.note}`;
+          evenement.currentTarget.remove();
+        },
+      }));
+    }
+  }
+
+  if (pastilles.length) {
+    zone.append(el('div', { class: 'lignes-lues' }, [
+      el('span', { class: 'champ-etiquette', text: 'Trouvé sur le web — touchez pour remplacer' }),
+      el('div', { class: 'etiquettes' }, pastilles),
+    ]));
+  }
+  if (sources.length) {
+    const liens = [];
+    sources.forEach((source, index) => {
+      if (index) liens.push(', ');
+      liens.push(el('a', {
+        href: source.uri, target: '_blank', rel: 'noopener', text: source.titre,
+      }));
+    });
+    zone.append(el('p', { class: 'discret' }, ['Sources : ', ...liens]));
+  }
+
+  if (remplis.length) message(`Fiche complétée : ${remplis.join(', ')}`);
+  else if (pastilles.length) message('Trouvé sur le web, à vous de choisir');
+  else message('Rien de plus trouvé sur ce vin', 'erreur');
+}
+
 export function formulaireVin(vinExistant, { onEnregistre, brouillon } = {}) {
   const vin = vinExistant || {
     nom: '', producteur: '', region: '', cepage: '', couleur: 'rouge', millesime: null,
@@ -399,27 +525,38 @@ export function formulaireVin(vinExistant, { onEnregistre, brouillon } = {}) {
     });
   }
 
+  const zoneCompletion = el('div', { class: 'zone-completion', 'aria-live': 'polite' });
   const formulaire = el('form', { class: 'formulaire', novalidate: true }, [
     champ('Nom du vin *', el('input', {
       type: 'text', name: 'nom', required: true, value: vin.nom, autocomplete: 'off',
     })),
-    // Avec ce qui est déjà saisi : le nom suffit, le producteur et le
-    // millésime affinent. La page du domaine donne le reste de la fiche.
-    bouton('Chercher ce vin sur le web', {
-      classe: 'bouton bouton-discret',
-      onclick: () => {
-        const adresse = adresseRecherche({
-          nom: texteSaisi(formulaire, 'nom'),
-          producteur: texteSaisi(formulaire, 'producteur'),
-          millesime: texteSaisi(formulaire, 'millesime'),
-        });
-        if (!adresse) {
-          message('Saisissez d’abord le nom du vin', 'erreur');
-          return;
-        }
-        window.open(adresse, '_blank', 'noopener');
-      },
-    }),
+    el('div', { class: 'rangee-boutons' }, [
+      // Gemini cherche le vin et range ce qu'il trouve dans la fiche.
+      bouton('Compléter la fiche', {
+        classe: 'bouton bouton-primaire',
+        onclick: (evenement) => completerDepuisLeWeb(
+          formulaire, zoneCompletion, evenement.currentTarget, creation,
+        ),
+      }),
+      // Avec ce qui est déjà saisi : le nom suffit, le producteur et le
+      // millésime affinent. La page du domaine donne le reste de la fiche.
+      bouton('Chercher ce vin sur le web', {
+        classe: 'bouton bouton-discret',
+        onclick: () => {
+          const adresse = adresseRecherche({
+            nom: texteSaisi(formulaire, 'nom'),
+            producteur: texteSaisi(formulaire, 'producteur'),
+            millesime: texteSaisi(formulaire, 'millesime'),
+          });
+          if (!adresse) {
+            message('Saisissez d’abord le nom du vin', 'erreur');
+            return;
+          }
+          window.open(adresse, '_blank', 'noopener');
+        },
+      }),
+    ]),
+    zoneCompletion,
     el('div', { class: 'grille-deux' }, [
       champ('Producteur', el('input', {
         type: 'text', name: 'producteur', value: vin.producteur, list: 'liste-producteurs',
