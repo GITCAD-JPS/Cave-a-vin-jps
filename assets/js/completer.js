@@ -35,8 +35,19 @@ const SANS_FACTURATION = 'Gemini n’est pas encore relié à votre facturation.
   + 'AI Studio, page des clés API, cliquez sur « Set up billing » (configurer la '
   + 'facturation) en face du projet cave-a-vin';
 
+const SANS_CREDIT = 'votre crédit Gemini prépayé est vide. Ouvrez Google AI Studio, '
+  + 'rubrique « Billing », et cliquez sur « Buy credits » : 5 dollars suffisent pour '
+  + 'des centaines de fiches';
+
+/** Les refus qui viennent du compte et non du modèle : inutile d'en essayer un autre. */
+const REFUS_DU_COMPTE = [SANS_FACTURATION, SANS_CREDIT];
+
 function expliquer(charge, statut) {
   const erreur = charge?.error;
+  // Gemini se paie d'avance, dans AI Studio, à part du reste du projet.
+  if (statut === 402 || /prepay|credits? (are |is )?depleted/i.test(String(erreur?.message || ''))) {
+    return SANS_CREDIT;
+  }
   // Un quota épuisé dès le premier essai est un quota nul : celui de l'offre
   // gratuite, que Google fixe à zéro pour certains modèles. Le message de
   // Google le dit, souvent en anglais, et il est joint tel quel pour le
@@ -79,7 +90,9 @@ async function appeler(modele, cle, corps) {
   const charge = await reponse.json().catch(() => null);
   // Chaque modèle a son propre quota : un modèle saturé n'empêche pas le suivant.
   if (reponse.status === 404 || reponse.status === 429) {
-    throw new ModeleIntrouvable(expliquer(charge, reponse.status));
+    const explication = expliquer(charge, reponse.status);
+    if (REFUS_DU_COMPTE.includes(explication)) throw new Error(explication);
+    throw new ModeleIntrouvable(explication);
   }
   if (!reponse.ok || charge?.error) throw new Error(expliquer(charge, reponse.status));
   return charge;
@@ -98,7 +111,7 @@ async function interroger(cle, corps) {
   }
   // Le refus le plus parlant d'abord : l'absence de facturation explique tous
   // les autres.
-  throw new Error(refus.find((m) => m === SANS_FACTURATION) || refus[0]
+  throw new Error(refus.find((m) => REFUS_DU_COMPTE.includes(m)) || refus[0]
     || 'aucun modèle Gemini disponible');
 }
 

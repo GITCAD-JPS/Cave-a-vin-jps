@@ -262,6 +262,11 @@ function etape(titre, libelleLien, adresse, explication) {
   ]);
 }
 
+// Une clé qu'on vient d'enregistrer est éprouvée aussitôt, sans second geste :
+// la page est redessinée après l'enregistrement, et la rubrique concernée
+// relance elle-même la vérification.
+let verifierApres = '';
+
 function reglageLecture(naviguer) {
   const saisie = el('input', {
     type: 'password', class: 'code-partage', placeholder: 'Clé Google',
@@ -273,7 +278,8 @@ function reglageLecture(naviguer) {
   const enregistrer = () => {
     const valeur = saisie.value.trim();
     store.enregistrerPreferences({ cleVision: valeur });
-    message(valeur ? 'Lecture améliorée activée' : 'Lecture améliorée désactivée');
+    message(valeur ? 'Clé enregistrée' : 'Lecture améliorée désactivée');
+    verifierApres = valeur ? 'vision' : '';
     naviguer(null);
   };
 
@@ -304,6 +310,10 @@ function reglageLecture(naviguer) {
     },
   });
 
+  if (verifierApres === 'vision') {
+    verifierApres = '';
+    setTimeout(() => eprouver.click(), 0);
+  }
   const active = Boolean(store.preferences().cleVision);
   const morceaux = [
     el('p', {
@@ -391,7 +401,8 @@ function reglageGemini(naviguer) {
   const enregistrer = () => {
     const valeur = saisie.value.trim();
     store.enregistrerPreferences({ cleGemini: valeur });
-    message(valeur ? 'Compléter la fiche est activé' : 'Clé Gemini retirée');
+    message(valeur ? 'Clé enregistrée' : 'Clé Gemini retirée');
+    verifierApres = valeur ? 'gemini' : '';
     naviguer(null);
   };
   const verdict = el('p', { class: 'discret verdict-gemini' });
@@ -407,7 +418,7 @@ function reglageGemini(naviguer) {
       verdict.textContent = 'Vérification…';
       try {
         await testerGemini(valeur);
-        verdict.textContent = '✓ Tout fonctionne.';
+        verdict.textContent = '✓ Tout fonctionne : « Compléter la fiche » est prêt.';
       } catch (erreur) {
         verdict.textContent = `✗ Cela ne fonctionne pas : ${erreur?.message || 'raison inconnue'}.`;
       } finally {
@@ -415,6 +426,10 @@ function reglageGemini(naviguer) {
       }
     },
   });
+  if (verifierApres === 'gemini') {
+    verifierApres = '';
+    setTimeout(() => eprouver.click(), 0);
+  }
   const active = Boolean(store.preferences().cleGemini);
   return [
     el('p', {
