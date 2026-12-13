@@ -11,8 +11,9 @@
 
 const POINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Un modèle stable d'abord, parce que son comportement ne change pas sans
-// prévenir. L'alias suit, au cas où Google retirerait le premier.
-const MODELES = ['gemini-3.6-flash', 'gemini-flash-latest'];
+// prévenir. L'alias suit, au cas où Google retirerait le premier, puis le
+// modèle léger, dont le quota est compté à part.
+const MODELES = ['gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
 const DELAI = 60000;
 
 const COULEURS = ['rouge', 'blanc', 'rose', 'petillant', 'liquoreux'];
@@ -30,8 +31,24 @@ const EXPLICATIONS = {
   RATE_LIMIT_EXCEEDED: 'trop de demandes pour l’instant, réessayez dans une minute',
 };
 
+const SANS_FACTURATION = 'Gemini n’est pas encore relié à votre facturation. Dans Google '
+  + 'AI Studio, page des clés API, cliquez sur « Set up billing » (configurer la '
+  + 'facturation) en face du projet cave-a-vin';
+
 function expliquer(charge, statut) {
   const erreur = charge?.error;
+  // Un quota épuisé dès le premier essai est un quota nul : celui de l'offre
+  // gratuite, que Google fixe à zéro pour certains modèles. Le message de
+  // Google le dit, souvent en anglais, et il est joint tel quel pour le
+  // reste : c'est lui qui permet de comprendre ce qui bloque.
+  if (statut === 429 || erreur?.status === 'RESOURCE_EXHAUSTED') {
+    const brut = String(erreur?.message || '');
+    if (/limit:\s*0\b|free.?tier/i.test(brut)) return SANS_FACTURATION;
+    const extrait = brut.split('\n')[0].slice(0, 220);
+    return extrait
+      ? `${EXPLICATIONS.RESOURCE_EXHAUSTED} (Google : ${extrait})`
+      : EXPLICATIONS.RESOURCE_EXHAUSTED;
+  }
   const raison = erreur?.details?.find((d) => d.reason)?.reason;
   if (raison && EXPLICATIONS[raison]) return EXPLICATIONS[raison];
   if (erreur?.status && EXPLICATIONS[erreur.status]) return EXPLICATIONS[erreur.status];
@@ -39,6 +56,7 @@ function expliquer(charge, statut) {
   return `réponse inattendue (${statut})`;
 }
 
+/** Un refus propre à ce modèle : le suivant peut réussir. */
 class ModeleIntrouvable extends Error {}
 
 /** Un appel, sur un modèle donné. */
@@ -59,23 +77,29 @@ async function appeler(modele, cle, corps) {
     clearTimeout(minuteur);
   }
   const charge = await reponse.json().catch(() => null);
-  if (reponse.status === 404) throw new ModeleIntrouvable(expliquer(charge, 404));
+  // Chaque modèle a son propre quota : un modèle saturé n'empêche pas le suivant.
+  if (reponse.status === 404 || reponse.status === 429) {
+    throw new ModeleIntrouvable(expliquer(charge, reponse.status));
+  }
   if (!reponse.ok || charge?.error) throw new Error(expliquer(charge, reponse.status));
   return charge;
 }
 
-/** Essaie les modèles dans l'ordre, tant que le précédent n'existe plus. */
+/** Essaie les modèles dans l'ordre, tant que le précédent est indisponible. */
 async function interroger(cle, corps) {
-  let derniere = null;
+  const refus = [];
   for (const modele of MODELES) {
     try {
       return await appeler(modele, cle, corps);
     } catch (erreur) {
       if (!(erreur instanceof ModeleIntrouvable)) throw erreur;
-      derniere = erreur;
+      refus.push(erreur.message);
     }
   }
-  throw new Error(derniere?.message || 'aucun modèle Gemini disponible');
+  // Le refus le plus parlant d'abord : l'absence de facturation explique tous
+  // les autres.
+  throw new Error(refus.find((m) => m === SANS_FACTURATION) || refus[0]
+    || 'aucun modèle Gemini disponible');
 }
 
 /** Le texte de la réponse, sans les pensées que le modèle pourrait joindre. */
