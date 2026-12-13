@@ -90,6 +90,23 @@ export function aujourdhui() {
 }
 
 /**
+ * Une recherche sur le web, déjà remplie avec ce qui désigne le vin.
+ *
+ * Lire soi-même le site d'un producteur n'est pas à la portée d'une page :
+ * le navigateur lui interdit de lire un autre site, et chaque domaine présente
+ * ses vins à sa façon. Lancer la bonne recherche, en revanche, mène en un
+ * geste à sa page, où l'on trouve cépages, degré et appellation.
+ */
+export function adresseRecherche({ nom = '', producteur = '', millesime = null } = {}) {
+  const nomPropre = String(nom).trim();
+  if (!nomPropre) return '';
+  const termes = [String(producteur).trim(), nomPropre];
+  if (millesime && !nomPropre.includes(String(millesime))) termes.push(String(millesime));
+  const requete = termes.filter(Boolean).join(' ');
+  return `https://www.google.com/search?q=${encodeURIComponent(requete)}`;
+}
+
+/**
  * Date du jour au format « AAAA-MM-JJ » d'un champ de date, à l'heure locale.
  * `toISOString` donne l'heure de Greenwich : entre minuit et deux heures en
  * Suisse, il proposait la veille.

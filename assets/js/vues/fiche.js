@@ -4,7 +4,9 @@ import { bouton, confirmer, dialogue, el, etoiles, icone, message, pluriel, vide
 import {
   badgesAnomalies, etatVide, section, sousTitre, pastilleCouleur, vignette,
 } from '../composants.js';
-import { EMPLACEMENTS, libelleCouleur, trierDegustations } from '../model.js';
+import {
+  EMPLACEMENTS, adresseRecherche, libelleCouleur, trierDegustations,
+} from '../model.js';
 import { platsPourVin, profilDuVin } from '../accords.js';
 import { choisirPlat } from './accords.js';
 import {
@@ -62,6 +64,12 @@ function enteteFiche(vin, naviguer) {
       vin.notation !== null ? etoiles(vin.notation) : null,
     ]),
     badgesAnomalies(vin),
+    adresseRecherche(vin)
+      ? el('a', {
+        href: adresseRecherche(vin), target: '_blank', rel: 'noopener',
+        class: 'bouton bouton-discret', text: 'Chercher ce vin sur le web',
+      })
+      : null,
   ]);
 
   return el('header', { class: 'fiche-entete' }, [

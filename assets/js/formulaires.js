@@ -5,7 +5,8 @@ import {
 } from './dom.js';
 import { pastillesLignes, pastillesValeurs } from './composants.js';
 import {
-  COULEURS, EMPLACEMENTS, VOLUMES, aujourdhui, dateTriable, entier, jourIso, nombreOuNull,
+  COULEURS, EMPLACEMENTS, VOLUMES, adresseRecherche, aujourdhui, dateTriable, entier, jourIso,
+  nombreOuNull,
 } from './model.js';
 import { extraireChamps, lireEtiquette } from './etiquette.js';
 import { dialogueMiseAPlat } from './mise-a-plat.js';
@@ -402,6 +403,23 @@ export function formulaireVin(vinExistant, { onEnregistre, brouillon } = {}) {
     champ('Nom du vin *', el('input', {
       type: 'text', name: 'nom', required: true, value: vin.nom, autocomplete: 'off',
     })),
+    // Avec ce qui est déjà saisi : le nom suffit, le producteur et le
+    // millésime affinent. La page du domaine donne le reste de la fiche.
+    bouton('Chercher ce vin sur le web', {
+      classe: 'bouton bouton-discret',
+      onclick: () => {
+        const adresse = adresseRecherche({
+          nom: texteSaisi(formulaire, 'nom'),
+          producteur: texteSaisi(formulaire, 'producteur'),
+          millesime: texteSaisi(formulaire, 'millesime'),
+        });
+        if (!adresse) {
+          message('Saisissez d’abord le nom du vin', 'erreur');
+          return;
+        }
+        window.open(adresse, '_blank', 'noopener');
+      },
+    }),
     el('div', { class: 'grille-deux' }, [
       champ('Producteur', el('input', {
         type: 'text', name: 'producteur', value: vin.producteur, list: 'liste-producteurs',
