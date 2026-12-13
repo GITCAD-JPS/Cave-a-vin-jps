@@ -7,8 +7,9 @@ import * as store from '../store.js';
 import { appliquerTheme } from '../theme.js';
 import { CONFIGURATION } from '../nuage-configuration.js';
 import {
-  ajoutsSansRemplacer, completerFiche, dejaComplete, estRefusDuCompte, testerGemini,
+  ajoutsSansRemplacer, chercherImage, completerFiche, dejaComplete, estRefusDuCompte, testerGemini,
 } from '../completer.js';
+import { jourIso } from '../model.js';
 import { testerLaCle } from '../vision.js';
 
 const THEMES = [
@@ -467,7 +468,7 @@ function reglageGemini(naviguer) {
         : null,
     ]),
     verdict,
-    ...(active ? reglageToutCompleter() : []),
+    ...(active ? [...reglageTravail('fiches'), ...reglageTravail('images')] : []),
     el('details', { class: 'details-techniques' }, [
       el('summary', { text: 'Comment obtenir la clé' }),
       el('ol', { class: 'liste-etapes' }, [
@@ -486,16 +487,62 @@ function reglageGemini(naviguer) {
   ];
 }
 
-// --- compléter toute la cave -------------------------------------------------
+// --- travaux sur toute la cave ---------------------------------------------
 
-// L'état du travail vit hors de la page : chaque fiche complétée redessine
-// les réglages, et la progression doit survivre à ces redessins.
-const tache = {
-  enCours: false, arret: false, fait: 0, total: 0, enrichis: 0, echecs: 0, courant: '', fin: '',
-};
+// L'état de chaque travail vit hors de la page : chaque fiche modifiée
+// redessine les réglages, et la progression doit survivre à ces redessins.
 const EN_PARALLELE = 3;
 
-function texteTache() {
+const TRAVAUX = {
+  fiches: {
+    libelle: 'Compléter toute la cave',
+    explication: 'Lance « Compléter la fiche » sur tous les vins en cave qui ne l’ont pas '
+      + 'encore été. Seuls les champs vides sont remplis. La note reçoit l’apogée, le '
+      + 'profil, les accords et le prix à la suite de ce qui y est écrit.',
+    resultat: ['fiche complétée', 'fiches complétées'],
+    aFaire: (v) => !dejaComplete(v),
+    confirmation: 'Seuls les champs vides sont remplis, et la note reçoit l’apogée, le '
+      + 'profil, les accords et le prix à la suite de ce qui y est écrit. Rien de ce que '
+      + 'vous avez saisi n’est remplacé.',
+    traiter: async (vin, cle) => {
+      const { champs } = await completerFiche({
+        nom: vin.nom, producteur: vin.producteur, millesime: vin.millesime ?? '', region: vin.region,
+      }, cle);
+      // Relu après la recherche : la fiche a pu changer entre-temps.
+      const actuel = store.trouverVin(vin.id);
+      const ajouts = actuel ? ajoutsSansRemplacer(actuel, champs) : {};
+      if (!Object.keys(ajouts).length) return false;
+      store.modifierVin(vin.id, ajouts);
+      return true;
+    },
+    dejaFait: '✓ Tous les vins en cave sont déjà complétés.',
+  },
+  images: {
+    libelle: 'Chercher les étiquettes sur le web',
+    explication: 'Cherche une image de chaque bouteille en cave sur le web. Elle tient lieu de '
+      + 'photo pour les vins que vous n’avez pas photographiés, et s’ajoute à côté de votre '
+      + 'photo pour les autres, sans la remplacer. Une image fausse se retire depuis la fiche, '
+      + 'en touchant la photo.',
+    resultat: ['image trouvée', 'images trouvées'],
+    aFaire: (v) => !v.photoWeb && !v.photoWebCherchee,
+    confirmation: 'Chaque image trouvée est vérifiée avant d’être gardée. Vos photos ne sont '
+      + 'pas remplacées. Un vin sans résultat n’est pas recherché une seconde fois.',
+    traiter: async (vin, cle) => {
+      const adresse = await chercherImage(vin, cle);
+      if (!store.trouverVin(vin.id)) return false;
+      store.modifierVin(vin.id, { photoWeb: adresse, photoWebCherchee: jourIso() });
+      return Boolean(adresse);
+    },
+    dejaFait: '✓ Une image a déjà été cherchée pour tous les vins en cave.',
+  },
+};
+
+const taches = Object.fromEntries(Object.keys(TRAVAUX).map((type) => [type, {
+  enCours: false, arret: false, fait: 0, total: 0, reussis: 0, echecs: 0, courant: '', fin: '',
+}]));
+
+function texteTache(type) {
+  const tache = taches[type];
   if (tache.enCours) {
     return `Recherche en cours : ${tache.fait} sur ${tache.total} vins traités. `
       + `${tache.courant ? `En ce moment : ${tache.courant}. ` : ''}`
@@ -504,36 +551,43 @@ function texteTache() {
   return tache.fin;
 }
 
-function montrerTache() {
-  const zone = document.querySelector('.progression-cave');
+function montrerTache(type) {
+  const tache = taches[type];
+  const zone = document.querySelector(`.progression-${type}`);
   if (zone) {
-    zone.textContent = texteTache();
-    zone.className = `verdict progression-cave ${tache.enCours ? 'encours' : tache.fin.startsWith('✓') ? 'ok' : tache.fin ? 'ko' : ''}`;
+    zone.textContent = texteTache(type);
+    const etat = tache.enCours ? 'encours' : tache.fin.startsWith('✓') ? 'ok' : tache.fin ? 'ko' : '';
+    zone.className = `verdict progression-${type} ${etat}`;
   }
-  const declencheur = document.querySelector('.bouton-tout-completer');
-  if (declencheur) declencheur.textContent = tache.enCours ? 'Arrêter' : 'Compléter toute la cave';
+  const declencheur = document.querySelector(`.bouton-travail-${type}`);
+  if (declencheur) {
+    const arretDemande = tache.enCours && tache.arret;
+    declencheur.disabled = arretDemande;
+    declencheur.textContent = arretDemande ? 'Arrêt après les recherches en cours…'
+      : tache.enCours ? 'Arrêter' : TRAVAUX[type].libelle;
+  }
 }
 
-async function completerToute(cle) {
-  const aFaire = store.vins().filter((v) => v.statut === 'en-cave' && v.nom && !dejaComplete(v));
+async function lancerTravail(type, cle) {
+  const travail = TRAVAUX[type];
+  const tache = taches[type];
+  const aFaire = store.vins().filter((v) => v.statut === 'en-cave' && v.nom && travail.aFaire(v));
   if (!aFaire.length) {
-    tache.fin = '✓ Tous les vins en cave sont déjà complétés.';
-    montrerTache();
+    tache.fin = travail.dejaFait;
+    montrerTache(type);
     return;
   }
   const minutes = Math.max(1, Math.round((aFaire.length * 20) / EN_PARALLELE / 60));
-  const ok = await confirmer('Compléter toute la cave',
-    `${pluriel(aFaire.length, 'vin', 'vins')} à compléter, environ ${pluriel(minutes, 'minute', 'minutes')}. `
-    + 'Seuls les champs vides sont remplis, et la note reçoit l’apogée, le profil, '
-    + 'les accords et le prix à la suite de ce qui y est écrit. Rien de ce que vous avez '
-    + 'saisi n’est remplacé. Gardez cette page ouverte jusqu’à la fin.',
+  const ok = await confirmer(travail.libelle,
+    `${pluriel(aFaire.length, 'vin', 'vins')} à traiter, environ ${pluriel(minutes, 'minute', 'minutes')}. `
+    + `${travail.confirmation} Gardez cette page ouverte jusqu’à la fin.`,
     { libelleAction: 'Commencer' });
   if (!ok) return;
 
   Object.assign(tache, {
-    enCours: true, arret: false, fait: 0, total: aFaire.length, enrichis: 0, echecs: 0, courant: '', fin: '',
+    enCours: true, arret: false, fait: 0, total: aFaire.length, reussis: 0, echecs: 0, courant: '', fin: '',
   });
-  montrerTache();
+  montrerTache(type);
   // L'écran qui s'éteint endort la page et suspend le travail.
   const veille = await navigator.wakeLock?.request('screen').catch(() => null);
   let refus = '';
@@ -545,18 +599,9 @@ async function completerToute(cle) {
       const vin = store.trouverVin(id);
       if (!vin) { tache.fait += 1; continue; }
       tache.courant = vin.nom;
-      montrerTache();
+      montrerTache(type);
       try {
-        const { champs } = await completerFiche({
-          nom: vin.nom, producteur: vin.producteur, millesime: vin.millesime ?? '', region: vin.region,
-        }, cle);
-        // Relu après la recherche : la fiche a pu changer entre-temps.
-        const actuel = store.trouverVin(id);
-        const ajouts = actuel ? ajoutsSansRemplacer(actuel, champs) : {};
-        if (Object.keys(ajouts).length) {
-          store.modifierVin(id, ajouts);
-          tache.enrichis += 1;
-        }
+        if (await travail.traiter(vin, cle)) tache.reussis += 1;
       } catch (erreur) {
         tache.echecs += 1;
         derniereErreur = erreur?.message || 'raison inconnue';
@@ -566,49 +611,49 @@ async function completerToute(cle) {
         }
       }
       tache.fait += 1;
-      montrerTache();
+      montrerTache(type);
     }
   };
   await Promise.all(Array.from({ length: EN_PARALLELE }, ouvrier));
   await veille?.release().catch(() => {});
 
-  const bilan = `${pluriel(tache.enrichis, 'fiche complétée', 'fiches complétées')} `
-    + `sur ${pluriel(tache.fait, 'vin traité', 'vins traités')}`;
-  tache.enCours = false;
-  tache.courant = '';
+  const [un, plusieurs] = travail.resultat;
+  const bilan = `${pluriel(tache.reussis, un, plusieurs)} sur ${pluriel(tache.fait, 'vin traité', 'vins traités')}`;
+  const arreteParVous = tache.arret && !refus;
+  Object.assign(tache, { enCours: false, arret: false, courant: '' });
   if (refus) tache.fin = `✗ Arrêté : ${refus}. ${bilan}.`;
-  else if (tache.arret) tache.fin = `Arrêté à votre demande. ${bilan}. Relancez pour continuer là où vous en étiez.`;
+  else if (arreteParVous) tache.fin = `Arrêté à votre demande. ${bilan}. Relancez pour continuer là où vous en étiez.`;
   else if (tache.echecs) {
     tache.fin = `✓ Terminé. ${bilan}. ${pluriel(tache.echecs, 'recherche a', 'recherches ont')} échoué `
       + `(${derniereErreur}). Relancez pour réessayer ces vins.`;
   } else tache.fin = `✓ Terminé. ${bilan}.`;
-  montrerTache();
+  montrerTache(type);
 }
 
-function reglageToutCompleter() {
-  const declencheur = bouton(tache.enCours ? 'Arrêter' : 'Compléter toute la cave', {
-    classe: 'bouton bouton-primaire bouton-tout-completer',
+function reglageTravail(type) {
+  const travail = TRAVAUX[type];
+  const tache = taches[type];
+  const declencheur = bouton(tache.enCours ? 'Arrêter' : travail.libelle, {
+    classe: `bouton bouton-primaire bouton-travail-${type}`,
     onclick: () => {
-      if (tache.enCours) {
-        tache.arret = true;
+      if (taches[type].enCours) {
+        taches[type].arret = true;
         declencheur.disabled = true;
         declencheur.textContent = 'Arrêt après les recherches en cours…';
         return;
       }
-      completerToute(store.preferences().cleGemini);
+      lancerTravail(type, store.preferences().cleGemini);
     },
   });
-  const zone = el('p', { class: 'verdict progression-cave', role: 'status' });
-  setTimeout(montrerTache, 0);
+  if (tache.enCours && tache.arret) {
+    declencheur.disabled = true;
+    declencheur.textContent = 'Arrêt après les recherches en cours…';
+  }
+  setTimeout(() => montrerTache(type), 0);
   return [
-    el('p', {
-      class: 'discret',
-      text: 'Lance « Compléter la fiche » sur tous les vins en cave qui ne l’ont pas encore '
-        + 'été. Seuls les champs vides sont remplis. La note reçoit l’apogée, le profil, '
-        + 'les accords et le prix à la suite de ce qui y est écrit.',
-    }),
+    el('p', { class: 'discret', text: travail.explication }),
     el('div', { class: 'rangee-boutons' }, [declencheur]),
-    zone,
+    el('p', { class: `verdict progression-${type}`, role: 'status' }),
   ];
 }
 

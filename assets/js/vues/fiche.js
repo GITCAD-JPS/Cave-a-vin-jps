@@ -5,8 +5,9 @@ import {
   badgesAnomalies, etatVide, section, sousTitre, pastilleCouleur, vignette,
 } from '../composants.js';
 import {
-  EMPLACEMENTS, adresseRecherche, libelleCouleur, trierDegustations,
+  EMPLACEMENTS, adresseRecherche, jourIso, libelleCouleur, trierDegustations,
 } from '../model.js';
+import { chercherImage } from '../completer.js';
 import { platsPourVin, profilDuVin } from '../accords.js';
 import { choisirPlat } from './accords.js';
 import {
@@ -50,7 +51,7 @@ function enteteFiche(vin, naviguer) {
     'aria-label': vin.photoArriere
       ? `Agrandir les étiquettes de ${vin.nom}`
       : `Agrandir l'étiquette de ${vin.nom}`,
-    onclick: () => agrandirPhoto(vin),
+    onclick: () => agrandirPhoto(vin, () => naviguer(null)),
   }, [vignette(vin, { taille: 'grande' })]);
 
   const titre = el('div', { class: 'fiche-titre' }, [
@@ -241,8 +242,54 @@ function historique(vin, naviguer) {
   }));
 }
 
-function agrandirPhoto(vin) {
-  dialogue(vin.nom, () => {
+/** Chercher, remplacer ou retirer l'image trouvée sur le web. */
+function actionsImageWeb(vin, apres) {
+  const chercher = bouton(vin.photoWeb ? 'Chercher une autre image' : 'Chercher une image sur le web', {
+    classe: 'bouton bouton-discret',
+    onclick: async () => {
+      const cle = store.preferences().cleGemini;
+      if (!cle) {
+        message('Ajoutez d’abord votre clé Gemini dans les réglages, rubrique « Compléter la fiche »', 'erreur');
+        return;
+      }
+      chercher.disabled = true;
+      chercher.textContent = 'Recherche en cours…';
+      try {
+        const adresse = await chercherImage(vin, cle);
+        if (!adresse || adresse === vin.photoWeb) {
+          message('Aucune autre image trouvée pour ce vin', 'erreur');
+          chercher.disabled = false;
+          chercher.textContent = vin.photoWeb ? 'Chercher une autre image' : 'Chercher une image sur le web';
+          return;
+        }
+        store.modifierVin(vin.id, { photoWeb: adresse, photoWebCherchee: jourIso() });
+        message('Image trouvée');
+        apres();
+      } catch (erreur) {
+        message(`Impossible de chercher une image : ${erreur.message}`, 'erreur');
+        chercher.disabled = false;
+        chercher.textContent = vin.photoWeb ? 'Chercher une autre image' : 'Chercher une image sur le web';
+      }
+    },
+  });
+  return el('div', { class: 'rangee-boutons' }, [
+    chercher,
+    vin.photoWeb
+      ? bouton('Retirer l’image du web', {
+        classe: 'bouton bouton-danger-discret',
+        onclick: () => {
+          // Datée, pour que « toute la cave » ne la remette pas.
+          store.modifierVin(vin.id, { photoWeb: '', photoWebCherchee: jourIso() });
+          message('Image retirée');
+          apres();
+        },
+      })
+      : null,
+  ]);
+}
+
+function agrandirPhoto(vin, rafraichir) {
+  dialogue(vin.nom, (fermer) => {
     const zone = el('div');
     const aOrigine = Boolean(vin.photoOriginale || vin.photoArriereOriginale);
     let originale = false;
@@ -251,7 +298,20 @@ function agrandirPhoto(vin) {
       const faces = [vignette(vin, { taille: 'plein', originale })];
       // La contre-étiquette porte la description du vin et les mentions légales.
       if (vin.photoArriere) faces.push(vignette(vin, { taille: 'plein', face: 'arriere', originale }));
+      // L'image du web se montre à côté de la photo prise. Sans photo prise,
+      // elle est déjà la face avant.
+      const aSaPhoto = Boolean(vin.photoLocale || vin.photo);
+      if (vin.photoWeb && aSaPhoto && !originale) {
+        faces.push(el('figure', { class: 'photo-web' }, [
+          vignette(vin, { taille: 'plein', face: 'web' }),
+          el('figcaption', { class: 'discret', text: 'Trouvée sur le web' }),
+        ]));
+      }
       zone.append(el('div', { class: `photo-plein${faces.length > 1 ? ' photo-plein-deux' : ''}` }, faces));
+      if (vin.photoWeb && !aSaPhoto) {
+        zone.append(el('p', { class: 'discret', text: 'Image trouvée sur le web.' }));
+      }
+      zone.append(actionsImageWeb(vin, () => { fermer(); rafraichir(); }));
       // Les étiquettes mises à plat se montrent d'abord, les photos prises
       // restent à un geste.
       if (aOrigine) {

@@ -18,7 +18,10 @@ export function vignette(fiche, { taille = 'moyenne', face = 'avant', originale 
     if (!source) return;
     const image = el('img', {
       src: source,
-      alt: face === 'arriere' ? `Étiquette arrière de ${fiche.nom}` : `Étiquette de ${fiche.nom}`,
+      // Bien des sites refusent leurs images à une page qui se présente.
+      referrerpolicy: 'no-referrer',
+      alt: face === 'arriere' ? `Étiquette arrière de ${fiche.nom}`
+        : face === 'web' ? `Image de ${fiche.nom} trouvée sur le web` : `Étiquette de ${fiche.nom}`,
       loading: 'lazy',
       decoding: 'async',
     });
@@ -30,10 +33,13 @@ export function vignette(fiche, { taille = 'moyenne', face = 'avant', originale 
   const origine = originale
     && (face === 'arriere' ? fiche.photoArriereOriginale : fiche.photoOriginale);
   if (origine) photos.url(origine).then(afficher);
+  else if (face === 'web') afficher(fiche.photoWeb);
   else if (face === 'arriere') {
     if (fiche.photoArriere) photos.url(fiche.photoArriere).then(afficher);
   } else if (fiche.photoLocale) photos.url(fiche.photoLocale).then(afficher);
   else if (fiche.photo) afficher(fiche.photo);
+  // Faute de photo à soi, l'image trouvée sur le web en tient lieu.
+  else if (fiche.photoWeb) afficher(fiche.photoWeb);
   return cadre;
 }
 

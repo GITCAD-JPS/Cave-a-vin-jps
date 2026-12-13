@@ -1391,3 +1391,7 @@ select {
 .zone-completion:empty { display: none; }
 .zone-completion { display: grid; gap: 0.5rem; margin-top: 0.4rem; }
 .zone-completion .discret a { color: inherit; }
+
+/* L'image trouvée sur le web, à côté de la photo prise. */
+.photo-web { margin: 0; display: grid; gap: 0.3rem; }
+.photo-web figcaption { text-align: center; }

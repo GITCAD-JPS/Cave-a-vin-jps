@@ -263,3 +263,75 @@ export function ajoutsSansRemplacer(vin, champs) {
   }
   return ajouts;
 }
+
+// --- image de l'étiquette ----------------------------------------------------
+
+const DELAI_IMAGE = 12000;
+
+/**
+ * Vrai si l'adresse donne bien une image assez grande pour être une bouteille.
+ *
+ * Une adresse proposée par le modèle peut être inventée, ou mener à une icône :
+ * seule une image qui se charge vraiment, et qui n'est pas minuscule, est gardée.
+ */
+export function imageValide(adresse, delai = DELAI_IMAGE) {
+  return new Promise((resoudre) => {
+    if (!/^https:\/\//.test(adresse || '')) { resoudre(false); return; }
+    const image = new Image();
+    image.referrerPolicy = 'no-referrer';
+    const minuteur = setTimeout(() => { image.src = ''; resoudre(false); }, delai);
+    image.onload = () => {
+      clearTimeout(minuteur);
+      resoudre(image.naturalWidth >= 150 && image.naturalHeight >= 150);
+    };
+    image.onerror = () => { clearTimeout(minuteur); resoudre(false); };
+    image.src = adresse;
+  });
+}
+
+function consigneImage({ nom, producteur, millesime, region }) {
+  const lignes = [`Nom : ${nom}`];
+  if (producteur) lignes.push(`Producteur : ${producteur}`);
+  if (millesime) lignes.push(`Millésime : ${millesime}`);
+  if (region) lignes.push(`Appellation : ${region}`);
+  return [
+    'Trouve sur le web une photo de la bouteille ou de l’étiquette de ce vin, de '
+      + 'préférence sur le site du producteur ou d’un caviste.',
+    '',
+    ...lignes,
+    '',
+    'Réponds uniquement par un objet JSON, sans aucun texte autour : '
+      + '{"images": [jusqu’à 3 adresses https directes vers des fichiers image '
+      + '(jpg, png ou webp) montrant cette bouteille]}.',
+    'Ne donne que des adresses que tu as vues dans une page consultée. N’invente '
+      + 'aucune adresse. Si tu ne trouves rien, réponds {"images": []}.',
+  ].join('\n');
+}
+
+/**
+ * Cherche une image de la bouteille et rend son adresse, ou une chaîne vide.
+ *
+ * La recherche Google trouve les pages, la lecture d'adresse (« urlContext »)
+ * permet au modèle d'y voir les images. Si ce second outil est refusé, la
+ * recherche seule est essayée.
+ */
+export async function chercherImage(vin, cle) {
+  if (!cle) throw new Error('ajoutez d’abord votre clé Gemini dans les réglages');
+  const contenu = [{ role: 'user', parts: [{ text: consigneImage(vin) }] }];
+  let charge;
+  try {
+    charge = await interroger(cle, { contents: contenu, tools: [{ googleSearch: {} }, { urlContext: {} }] });
+  } catch (erreur) {
+    if (estRefusDuCompte(erreur)) throw erreur;
+    charge = await interroger(cle, { contents: contenu, tools: [{ googleSearch: {} }] });
+  }
+  const brut = lireJson(texteDe(charge));
+  const candidates = (Array.isArray(brut?.images) ? brut.images : [])
+    .map((a) => String(a || '').trim())
+    .filter((a) => /^https:\/\//.test(a))
+    .slice(0, 3);
+  for (const adresse of candidates) {
+    if (await imageValide(adresse)) return adresse;
+  }
+  return '';
+}

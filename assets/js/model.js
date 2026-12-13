@@ -161,6 +161,12 @@ export function normaliserVin(brut = {}) {
     // vue redressée est plus belle, mais on garde ce qu'on a vraiment vu.
     photoOriginale: String(brut.photoOriginale ?? '').trim(),
     photoArriereOriginale: String(brut.photoArriereOriginale ?? '').trim(),
+    // Une image de la bouteille trouvée sur le web : l'adresse seulement, rien
+    // n'est copié. Elle tient lieu de photo quand on n'en a pas pris, et se
+    // montre à côté de la sienne sinon. `photoWebCherchee` date la dernière
+    // recherche, pour ne pas la repayer quand elle n'a rien donné.
+    photoWeb: /^https:\/\//.test(String(brut.photoWeb ?? '').trim()) ? String(brut.photoWeb).trim() : '',
+    photoWebCherchee: String(brut.photoWebCherchee ?? '').trim(),
     // Posée à la création et jamais retouchée, contrairement à `modifieLe`
     // qu'une quantité corrigée déplace. C'est elle qui date l'entrée en cave.
     creeLe: String(brut.creeLe ?? '').trim(),
