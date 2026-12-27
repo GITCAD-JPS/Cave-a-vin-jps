@@ -10,6 +10,7 @@ import * as vueFiche from './vues/fiche.js';
 import * as vueAccords from './vues/accords.js';
 import * as vuePhoto from './vues/photo.js';
 import * as vueDegustations from './vues/degustations.js';
+import * as vueVoyages from './vues/voyages.js';
 import * as vueStatistiques from './vues/statistiques.js';
 import * as vueReglages from './vues/reglages.js';
 
@@ -17,6 +18,7 @@ const ONGLETS = [
   { chemin: '/cave', libelle: 'Cave', icone: 'cave' },
   { chemin: '/accords', libelle: 'Accords', icone: 'assiette' },
   { chemin: '/degustations', libelle: 'Journal', icone: 'verre' },
+  { chemin: '/voyages', libelle: 'Voyages', icone: 'valise' },
   { chemin: '/statistiques', libelle: 'Stats', icone: 'graphique' },
   { chemin: '/reglages', libelle: 'Réglages', icone: 'reglages' },
 ];
@@ -27,6 +29,7 @@ const ROUTES = [
   { motif: /^\/accords$/, vue: vueAccords, titre: 'Accords' },
   { motif: /^\/photo\/([^/]+)$/, vue: vuePhoto, titre: 'Photo', params: ['mode'] },
   { motif: /^\/degustations$/, vue: vueDegustations, titre: 'Dégustations' },
+  { motif: /^\/voyages$/, vue: vueVoyages, titre: 'Voyages' },
   { motif: /^\/statistiques$/, vue: vueStatistiques, titre: 'Statistiques' },
   { motif: /^\/reglages$/, vue: vueReglages, titre: 'Réglages' },
 ];

@@ -1395,3 +1395,8 @@ select {
 /* L'image trouvée sur le web, à côté de la photo prise. */
 .photo-web { margin: 0; display: grid; gap: 0.3rem; }
 .photo-web figcaption { text-align: center; }
+
+/* --- voyages ------------------------------------------------------------- */
+.groupe-voyage { margin-top: 1.4rem; }
+.titre-voyage { font-size: 1.15rem; margin: 0; }
+.lieux-voyage { margin: 0.15rem 0 0.6rem; }

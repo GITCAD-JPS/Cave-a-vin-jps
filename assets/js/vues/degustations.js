@@ -105,10 +105,12 @@ function filtrer(lignes) {
   });
 }
 
-function ouvrirFormulaire(degustation, naviguer) {
+/** Ajoute ou modifie une dégustation. `valeurs` préremplit une nouvelle entrée. */
+export function ouvrirFormulaire(degustation, naviguer, valeurs = null) {
   const titre = degustation ? `Modifier — ${degustation.nom}` : 'Nouvelle dégustation';
   dialogue(titre, (fermer) => {
     const formulaire = formulaireDegustation(degustation, {
+      valeurs,
       onEnregistre: () => { fermer(); naviguer(null); },
     });
     if (degustation) {

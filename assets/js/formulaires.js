@@ -813,11 +813,12 @@ export function dialogueDeplacer(vin, { onFait } = {}) {
 
 // --- dégustation hors cave --------------------------------------------------
 
-export function formulaireDegustation(existante, { onEnregistre } = {}) {
+export function formulaireDegustation(existante, { onEnregistre, valeurs = null } = {}) {
   const degustation = existante || {
     nom: '', producteur: '', region: '', cepage: '', couleur: 'rouge', millesime: null,
     contexte: 'Vacances', lieu: '', date: aujourdhui(), notation: null, commentaire: '',
     photo: '', photoLocale: '', vinId: '',
+    ...valeurs,
   };
   const creation = !existante;
   const photo = selecteurPhoto(degustation);
