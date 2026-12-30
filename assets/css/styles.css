@@ -1400,3 +1400,15 @@ select {
 .groupe-voyage { margin-top: 1.4rem; }
 .titre-voyage { font-size: 1.15rem; margin: 0; }
 .lieux-voyage { margin: 0.15rem 0 0.6rem; }
+
+/* --- cartes ---------------------------------------------------------------- */
+.carte-bloc { margin: 0.4rem 0 0.6rem; }
+.carte-zone {
+  height: min(62vh, 30rem); border-radius: var(--rayon); overflow: hidden;
+  border: 1px solid var(--bordure); background: var(--fond-doux);
+  display: grid; place-items: center;
+}
+.vue-voyages .carte-zone { height: min(42vh, 20rem); }
+.carte-zone.leaflet-container { display: block; }
+.carte-note { margin-top: 0.4rem; }
+.leaflet-popup-content { font-size: 0.85rem; line-height: 1.45; }

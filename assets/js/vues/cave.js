@@ -3,7 +3,8 @@
 // La barre de recherche est construite une seule fois et conservée d'un rendu
 // à l'autre : sans cela, la frappe perdrait le focus à chaque caractère.
 
-import { bouton, el, icone, pluriel, selection, vider } from '../dom.js';
+import { bouton, dialogue, el, icone, pluriel, selection, vider } from '../dom.js';
+import { carteProvenances } from '../carte.js';
 import { carteVin, etatVide } from '../composants.js';
 import {
   COULEURS, EMPLACEMENTS, FILTRES_PAR_DEFAUT, TRIS,
@@ -102,6 +103,14 @@ function actionsRapides() {
   return el('div', { class: 'actions-rapides' }, [
     lien('/photo/ajout', 'appareil', 'Ajouter un vin', 'bouton-primaire'),
     lien('/photo/boire', 'verre', "J'ai bu une bouteille", ''),
+    // La carte suit la recherche et les filtres en cours.
+    bouton('Carte des provenances', {
+      classe: 'bouton bouton-rapide',
+      onclick: () => {
+        const vins = filtrerVins(store.vins(), filtres).filter((v) => v.statut !== 'termine');
+        dialogue('Provenance des vins', () => [carteProvenances(vins)], { largeur: '60rem' });
+      },
+    }),
   ]);
 }
 

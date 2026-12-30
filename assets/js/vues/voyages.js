@@ -8,6 +8,7 @@ import { bouton, el, pluriel, vider } from '../dom.js';
 import { etatVide, ligneDegustation } from '../composants.js';
 import { dateTriable, sansAccent } from '../model.js';
 import { ouvrirFormulaire } from './degustations.js';
+import { carteVoyages } from '../carte.js';
 import * as store from '../store.js';
 
 const CONTEXTES_VOYAGE = ['vacances', 'en voyage', 'voyage'];
@@ -55,6 +56,7 @@ export function rendre(conteneur, { naviguer }) {
         onclick: () => ouvrirFormulaire(null, naviguer, { contexte: 'Vacances' }),
       }),
     ]),
+    voyages.length ? carteVoyages(voyages) : null,
     voyages.length
       ? el('div', {}, [...groupes.values()].map(({ libelle, vins }) => el('section', { class: 'groupe-voyage' }, [
         el('h2', { class: 'titre-voyage', text: libelle }),
