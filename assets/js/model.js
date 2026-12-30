@@ -1,6 +1,8 @@
 // Modèle de données : normalisation des fiches, champs dérivés, recherche,
 // filtrage, tri et statistiques. Aucun accès au DOM ni au stockage ici.
 
+import { paysDuVin } from './provenances.js';
+
 export const EMPLACEMENTS = [
   { cle: 'caveDroite', libelle: 'Cave droite', court: 'Droite' },
   { cle: 'caveGauche', libelle: 'Cave gauche', court: 'Gauche' },
@@ -240,6 +242,7 @@ export function texteRecherche(vin) {
 
 export const FILTRES_PAR_DEFAUT = {
   recherche: '',
+  pays: '',
   couleur: '',
   emplacement: '',
   region: '',
@@ -298,6 +301,7 @@ export function filtrerVins(vins, filtres) {
   const resultat = vins.filter((vin) => {
     if (f.statut && vin.statut !== f.statut) return false;
     if (f.couleur && vin.couleur !== f.couleur) return false;
+    if (f.pays && paysDuVin(vin) !== f.pays) return false;
     if (f.region && vin.region !== f.region) return false;
     if (f.provenance && vin.provenance !== f.provenance) return false;
     if (f.emplacement && !(vin.emplacements[f.emplacement] > 0)) return false;
@@ -315,6 +319,7 @@ export function filtresActifs(filtres) {
   const f = { ...FILTRES_PAR_DEFAUT, ...filtres };
   let nombre = 0;
   if (f.couleur) nombre += 1;
+  if (f.pays) nombre += 1;
   if (f.emplacement) nombre += 1;
   if (f.region) nombre += 1;
   if (f.provenance) nombre += 1;

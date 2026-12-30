@@ -5,6 +5,7 @@
 
 import { bouton, dialogue, el, icone, pluriel, selection, vider } from '../dom.js';
 import { carteProvenances } from '../carte.js';
+import { paysDuVin } from '../provenances.js';
 import { carteVin, etatVide } from '../composants.js';
 import {
   COULEURS, EMPLACEMENTS, FILTRES_PAR_DEFAUT, TRIS,
@@ -206,6 +207,16 @@ function remplirPanneau(panneau, vins) {
     .concat(valeursDistinctes(vins, 'region').map((r) => ({ valeur: r, libelle: r })));
   const optionsProvenance = [{ valeur: '', libelle: 'Toutes les provenances' }]
     .concat(valeursDistinctes(vins, 'provenance').map((p) => ({ valeur: p, libelle: p })));
+  // Les pays présents, du plus fourni au moins fourni, avec leur nombre de vins.
+  const parPays = new Map();
+  for (const v of vins.filter((x) => !filtres.statut || x.statut === filtres.statut)) {
+    const p = paysDuVin(v);
+    parPays.set(p, (parPays.get(p) || 0) + 1);
+  }
+  const optionsPays = [{ valeur: '', libelle: 'Tous les pays' }]
+    .concat([...parPays].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr'))
+      .map(([p, n]) => ({ valeur: p, libelle: `${p} (${n})` })));
+  if (filtres.pays && !parPays.has(filtres.pays)) optionsPays.push({ valeur: filtres.pays, libelle: filtres.pays });
   const optionsStatut = [
     { valeur: 'en-cave', libelle: 'En cave' },
     { valeur: 'termine', libelle: 'Terminés' },
@@ -220,6 +231,7 @@ function remplirPanneau(panneau, vins) {
   vider(panneau).append(
     el('div', { class: 'grille-filtres' }, [
       selection(optionsStatut, filtres.statut, { 'aria-label': 'Statut', onchange: majFiltre('statut') }),
+      selection(optionsPays, filtres.pays, { 'aria-label': 'Pays', onchange: majFiltre('pays') }),
       selection(optionsCouleur, filtres.couleur, { 'aria-label': 'Couleur', onchange: majFiltre('couleur') }),
       selection(optionsEmplacement, filtres.emplacement, { 'aria-label': 'Emplacement', onchange: majFiltre('emplacement') }),
       selection(optionsRegion, filtres.region, { 'aria-label': 'Région', onchange: majFiltre('region') }),
