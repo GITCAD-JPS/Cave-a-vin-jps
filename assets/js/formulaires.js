@@ -349,7 +349,7 @@ const LIBELLES_COMPLETION = {
  * reçoit l'apogée, le profil, les accords et le prix, ajoutés à la suite de ce
  * qui y est déjà écrit.
  */
-async function completerDepuisLeWeb(formulaire, zone, declencheur, creation) {
+async function completerDepuisLeWeb(formulaire, zone, declencheur, creation, { champNote = 'note' } = {}) {
   const cle = store.preferences().cleGemini;
   if (!cle) {
     message('Ajoutez d’abord votre clé Gemini dans les réglages, rubrique « Compléter la fiche »', 'erreur');
@@ -419,7 +419,8 @@ async function completerDepuisLeWeb(formulaire, zone, declencheur, creation) {
   }
 
   if (champs.note) {
-    const note = formulaire.elements.note;
+    // Une dégustation range ces trouvailles dans son commentaire.
+    const note = formulaire.elements[champNote];
     const actuelle = String(note.value).trim();
     if (!actuelle) {
       note.value = champs.note;
@@ -813,6 +814,37 @@ export function dialogueDeplacer(vin, { onFait } = {}) {
 
 // --- dégustation hors cave --------------------------------------------------
 
+/**
+ * Les deux recherches sur le web, sous le nom du vin : Gemini range ce qu'il
+ * trouve dans le formulaire, Google ouvre la recherche dans un nouvel onglet.
+ */
+function rechercheSurLeWeb(donnerFormulaire, zone, creation, options) {
+  return el('div', { class: 'rangee-boutons' }, [
+    bouton('Compléter la fiche', {
+      classe: 'bouton bouton-primaire',
+      onclick: (evenement) => completerDepuisLeWeb(
+        donnerFormulaire(), zone, evenement.currentTarget, creation, options,
+      ),
+    }),
+    bouton('Chercher ce vin sur le web', {
+      classe: 'bouton bouton-discret',
+      onclick: () => {
+        const formulaire = donnerFormulaire();
+        const adresse = adresseRecherche({
+          nom: texteSaisi(formulaire, 'nom'),
+          producteur: texteSaisi(formulaire, 'producteur'),
+          millesime: texteSaisi(formulaire, 'millesime'),
+        });
+        if (!adresse) {
+          message('Saisissez d’abord le nom du vin', 'erreur');
+          return;
+        }
+        window.open(adresse, '_blank', 'noopener');
+      },
+    }),
+  ]);
+}
+
 export function formulaireDegustation(existante, { onEnregistre, valeurs = null } = {}) {
   const degustation = existante || {
     nom: '', producteur: '', region: '', cepage: '', couleur: 'rouge', millesime: null,
@@ -823,10 +855,13 @@ export function formulaireDegustation(existante, { onEnregistre, valeurs = null 
   const creation = !existante;
   const photo = selecteurPhoto(degustation);
 
+  const zoneCompletion = el('div', { class: 'zone-completion', 'aria-live': 'polite' });
   const formulaire = el('form', { class: 'formulaire', novalidate: true }, [
     champ('Nom du vin *', el('input', {
       type: 'text', name: 'nom', required: true, value: degustation.nom,
     })),
+    rechercheSurLeWeb(() => formulaire, zoneCompletion, creation, { champNote: 'commentaire' }),
+    zoneCompletion,
     el('div', { class: 'grille-deux' }, [
       champ('Producteur', el('input', {
         type: 'text', name: 'producteur', value: degustation.producteur, list: 'liste-producteurs',
