@@ -1413,3 +1413,4 @@ select {
 .carte-note { margin-top: 0.4rem; }
 .leaflet-popup-content { font-size: 0.85rem; line-height: 1.45; }
 .vue-voyages .choix-pays { margin: 0.2rem 0 0.7rem; max-width: 20rem; }
+.vue-voyages .choix-carte { margin: 0.2rem 0 0.4rem; }

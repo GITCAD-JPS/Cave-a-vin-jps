@@ -159,36 +159,69 @@ function regrouper(elements) {
   return [...groupes.values()];
 }
 
-/** Carte de la provenance des vins donnés. Rend le nœud à placer dans la page. */
-export function carteProvenances(vins) {
+/** Où placer un vin : la table d'abord, puis OpenStreetMap pour l'appellation. */
+async function placer(vin) {
+  const lieu = provenanceConnue(vin);
+  if (lieu) return lieu;
+  const appellation = appellationNue(vin.region);
+  if (!appellation) return null;
+  const trouve = await localiser(appellation);
+  return trouve ? { ...trouve, nom: vin.region } : null;
+}
+
+/**
+ * Carte de provenance commune à la cave et aux voyages : `ligne(vin)` dit ce
+ * qu'affiche le point, `textes` les phrases sous la carte.
+ */
+function carteDeProvenance(vins, { ligne, textes }) {
   const zone = el('div', { class: 'carte-zone' }, [el('p', { class: 'discret', text: 'Chargement de la carte…' })]);
   const note = el('p', { class: 'discret carte-note' });
   (async () => {
     const elements = [];
     let inconnus = 0;
     for (const vin of vins) {
-      let lieu = provenanceConnue(vin);
-      if (!lieu && appellationNue(vin.region)) {
-        const trouve = await localiser(appellationNue(vin.region));
-        if (trouve) lieu = { ...trouve, nom: vin.region };
-      }
+      const lieu = await placer(vin);
       if (!lieu) { inconnus += 1; continue; }
-      const bouteilles = vin.quantite > 1 ? ` (${vin.quantite} bouteilles)` : '';
-      elements.push({
-        lat: lieu.lat, lon: lieu.lon, titre: lieu.nom,
-        ligne: { texte: `${vin.nom}${vin.millesime ? ` ${vin.millesime}` : ''}${bouteilles}`, lien: `#/vin/${vin.id}` },
-      });
+      elements.push({ lat: lieu.lat, lon: lieu.lon, titre: lieu.nom, ligne: ligne(vin) });
     }
     try {
       await dessiner(zone, regrouper(elements), { couleur: '#7d1530' });
       note.textContent = inconnus
         ? `${inconnus} vin${inconnus > 1 ? 's' : ''} sans provenance reconnue, hors de la carte.`
-        : 'Touchez un point pour voir les vins de cette région.';
+        : textes.aide;
     } catch {
       vider(zone).append(el('p', { class: 'discret', text: 'Carte indisponible : vérifiez la connexion à internet.' }));
     }
   })();
   return el('div', { class: 'carte-bloc' }, [zone, note]);
+}
+
+/** Carte de la provenance des vins de la cave. Rend le nœud à placer dans la page. */
+export function carteProvenances(vins) {
+  return carteDeProvenance(vins, {
+    ligne: (vin) => ({
+      texte: `${vin.nom}${vin.millesime ? ` ${vin.millesime}` : ''}${vin.quantite > 1 ? ` (${vin.quantite} bouteilles)` : ''}`,
+      lien: `#/vin/${vin.id}`,
+    }),
+    textes: { aide: 'Touchez un point pour voir les vins de cette région.' },
+  });
+}
+
+/** La ville d'un lieu de voyage : « Restaurant La Calanca, Sestri Levante, Italie » donne Sestri Levante. */
+const villeDu = (lieu) => {
+  const parties = String(lieu || '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (parties.length >= 3) return parties.at(-2);
+  return parties.at(-1) || '';
+};
+
+/** Carte de la provenance des vins bus en voyage : d'où viennent-ils ? */
+export function carteProvenanceVoyages(degustations) {
+  return carteDeProvenance(degustations, {
+    ligne: (d) => ({
+      texte: `${d.nom}${d.millesime ? ` ${d.millesime}` : ''}${d.lieu ? `, bu à ${villeDu(d.lieu)}` : ''}${d.date ? ` le ${d.date}` : ''}`,
+    }),
+    textes: { aide: 'Touchez un point pour voir les vins venus de cette région.' },
+  });
 }
 
 /** Carte des lieux où les vins de voyage ont été bus. */

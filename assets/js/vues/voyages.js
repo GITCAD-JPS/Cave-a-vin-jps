@@ -8,7 +8,7 @@ import { bouton, el, pluriel, selection, vider } from '../dom.js';
 import { etatVide, ligneDegustation } from '../composants.js';
 import { dateTriable, sansAccent } from '../model.js';
 import { ouvrirFormulaire } from './degustations.js';
-import { carteVoyages } from '../carte.js';
+import { carteProvenanceVoyages, carteVoyages } from '../carte.js';
 import * as store from '../store.js';
 
 const CONTEXTES_VOYAGE = ['vacances', 'en voyage', 'voyage'];
@@ -33,8 +33,42 @@ export function paysDuLieu(lieu) {
   return 'Pays non précisé';
 }
 
-// Le choix survit à l'ouverture d'une fiche ou d'un formulaire.
+// Les choix survivent à l'ouverture d'une fiche ou d'un formulaire.
 let filtrePays = '';
+let carteChoisie = 'lieux';
+
+const CARTES = [
+  { cle: 'lieux', libelle: 'Lieux de dégustation' },
+  { cle: 'provenance', libelle: 'Provenance des vins' },
+];
+
+/**
+ * La carte des voyages, au choix : où les vins ont été bus, ou d'où ils
+ * viennent. Pour un vin relié à une fiche de la cave, la région de la fiche
+ * complète celle de la dégustation.
+ */
+function blocCartes(voyages) {
+  const pourProvenance = voyages.map((d) => {
+    const vin = d.vinId ? store.trouverVin(d.vinId) : null;
+    return vin ? { ...d, region: d.region || vin.region, producteur: d.producteur || vin.producteur } : d;
+  });
+  const emplacement = el('div');
+  const choix = el('div', { class: 'choix-plats choix-carte' });
+  const afficher = () => {
+    vider(choix).append(...CARTES.map((c) => el('button', {
+      type: 'button',
+      class: `puce${carteChoisie === c.cle ? ' active' : ''}`,
+      'aria-pressed': String(carteChoisie === c.cle),
+      text: c.libelle,
+      onclick: () => { if (carteChoisie !== c.cle) { carteChoisie = c.cle; afficher(); } },
+    })));
+    vider(emplacement).append(carteChoisie === 'provenance'
+      ? carteProvenanceVoyages(pourProvenance)
+      : carteVoyages(voyages));
+  };
+  afficher();
+  return el('div', {}, [choix, emplacement]);
+}
 
 /** Vrai pour une dégustation faite en voyage. */
 export const enVoyage = (d) => CONTEXTES_VOYAGE.includes(sansAccent(d.contexte).trim());
@@ -89,7 +123,7 @@ export function rendre(conteneur, { naviguer }) {
       }),
     ]),
     choixPays,
-    voyages.length ? carteVoyages(voyages) : null,
+    voyages.length ? blocCartes(voyages) : null,
     voyages.length
       ? el('div', {}, [...groupes.values()].map(({ libelle, vins }) => el('section', { class: 'groupe-voyage' }, [
         el('h2', { class: 'titre-voyage', text: libelle }),
